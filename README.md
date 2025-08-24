@@ -1,7 +1,7 @@
 # PyGit - A Simple Git Clone in Python
 
 > **Watch the full tutorial on YouTube!**  
-> https://youtube.com/watch?v=YOUR_VIDEO_ID
+> https://youtu.be/g2cfjDENSyw
 
 ---
 
