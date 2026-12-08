@@ -15,7 +15,6 @@ class GitObject:
         self.content = content
 
     def hash(self) -> str:
-        # f(<type> <size>\0<content>)
         header = f"{self.type} {len(self.content)}\0".encode()
         return hashlib.sha1(header + self.content).hexdigest()
 
@@ -47,7 +46,6 @@ class Tree(GitObject):
         super().__init__("tree", content)
 
     def _serialize_entries(self) -> bytes:
-        # 100644 <name>\0<hash><mode> <name>\0<hash><mode> <name>\0<hash><mode> <name>\0<hash>
         content = b""
         for mode, name, obj_hash in sorted(self.entries):
             content += f"{mode} {name}\0".encode()
@@ -146,30 +144,24 @@ class Repository:
         self.path = Path(path).resolve()
         self.git_dir = self.path / ".git"
 
-        # .git/objects
         self.objects_dir = self.git_dir / "objects"
 
-        # .git/refs
         self.ref_dir = self.git_dir / "refs"
         self.heads_dir = self.ref_dir / "heads"
 
-        # HEAD file
         self.head_file = self.git_dir / "HEAD"
 
-        # .git/index
         self.index_file = self.git_dir / "index"
 
     def init(self) -> bool:
         if self.git_dir.exists():
             return False
 
-        # create directories
         self.git_dir.mkdir()
         self.objects_dir.mkdir()
         self.ref_dir.mkdir()
         self.heads_dir.mkdir()
 
-        # create initial HEAD pointing to a branch
         self.head_file.write_text("ref: refs/heads/master\n")
 
         self.save_index({})
@@ -205,13 +197,9 @@ class Repository:
         full_path = self.path / path
         if not full_path.exists():
             raise FileNotFoundError(f"Path {path} not found")
-        # Read the file content
         content = full_path.read_bytes()
-        # Create BLOB object from the content
         blob = Blob(content)
-        # store the blob object in database (.git/objects)
         blob_hash = self.store_object(blob)
-        # Update index to include the file
         index = self.load_index()
         index[path] = blob_hash
         self.save_index(index)
@@ -226,17 +214,14 @@ class Repository:
             raise ValueError(f"{path} is not a directory")
         index = self.load_index()
         added_count = 0
-        # recursively traverse the directory
         for file_path in full_path.rglob("*"):
             if file_path.is_file():
                 if ".git" in file_path.parts:
                     continue
 
-                # create & store blob object
                 content = file_path.read_bytes()
                 blob = Blob(content)
                 blob_hash = self.store_object(blob)
-                # update index
                 rel_path = str(file_path.relative_to(self.path))
                 index[rel_path] = blob_hash
                 added_count += 1
@@ -283,7 +268,6 @@ class Repository:
             parts = file_path.split("/")
 
             if len(parts) == 1:
-                # file in root
                 files[parts[0]] = blob_hash
             else:
                 dir_name = parts[0]
@@ -326,7 +310,7 @@ class Repository:
         if head_content.startswith("ref: refs/heads/"):
             return head_content[16:]
 
-        return "HEAD"  # detached HEAD
+        return "HEAD"
 
     def get_branch_commit(self, current_branch: str):
         branch_file = self.heads_dir / current_branch
@@ -345,7 +329,6 @@ class Repository:
         message: str,
         author: str = "PyGit User <user@pygit.com>",
     ):
-        # create a tree object from the index (staging area)
         tree_hash = self.create_tree_from_index()
 
         current_branch = self.get_current_branch()
@@ -387,7 +370,6 @@ class Repository:
         try:
             tree_obj = self.load_object(tree_hash)
             tree = Tree.from_content(tree_obj.content)
-            # list<tuple<str, str, str>>
             for mode, name, obj_hash in tree.entries:
                 full_name = f"{prefix}{name}"
                 if mode.startswith("100"):
@@ -403,7 +385,6 @@ class Repository:
         return files
 
     def checkout(self, branch: str, create_branch: bool):
-        # computed the files to clear from the previous branch
         previous_branch = self.get_current_branch()
         files_to_clear = set()
         try:
@@ -418,7 +399,6 @@ class Repository:
         except Exception:
             files_to_clear = set()
 
-        # created/moved to a new branch
         branch_file = self.heads_dir / branch
         if not branch_file.exists():
             if create_branch:
@@ -436,7 +416,6 @@ class Repository:
                 return
         self.head_file.write_text(f"ref: refs/heads/{branch}\n")
 
-        # restore working directory
         self.restore_working_directory(branch, files_to_clear)
         print(f"Switched to branch {branch}")
 
@@ -462,16 +441,11 @@ class Repository:
         if not target_commit_hash:
             return
 
-        # remove files tracked by previous branch
         for rel_path in sorted(files_to_clear):
             file_path = self.path / rel_path
             try:
                 if file_path.is_file():
                     file_path.unlink()
-                # Uncomment if you want this functionality (removing empty directories)
-                # elif file_path.is_dir():
-                #     if not any(file_path.iterdir()):
-                #         file_path.rmdir()
             except Exception:
                 pass
 
@@ -484,7 +458,6 @@ class Repository:
         self.save_index({})
 
     def branch(self, branch_name: str, delete: bool = False):
-        # delete
         if delete and branch_name:
             branch_file = self.heads_dir / branch_name
             if branch_file.exists():
@@ -539,7 +512,6 @@ class Repository:
         try:
             tree_obj = self.load_object(tree_hash)
             tree = Tree.from_content(tree_obj.content)
-            # list<tuple<str, str, str>>
             for mode, name, obj_hash in tree.entries:
                 full_name = f"{prefix}{name}"
                 if mode.startswith("100"):
@@ -566,13 +538,11 @@ class Repository:
         return files
 
     def status(self):
-        # what branch we are on
         current_branch = self.get_current_branch()
         print(f"On branch {current_branch}")
         index = self.load_index()
         current_commit_hash = self.get_branch_commit(current_branch)
 
-        # build the index of the latest commit
         last_index_files = {}
         if current_commit_hash:
             try:
@@ -583,8 +553,7 @@ class Repository:
             except:
                 last_index_files = {}
 
-        # figure out all the files present within the working directory
-        working_files = {}  # file name -> hash
+        working_files = {}
         for item in self.get_all_files():
             rel_path = str(item.relative_to(self.path))
 
@@ -600,7 +569,6 @@ class Repository:
         untracked_files = []
         deleted_files = []
 
-        # what files are staged for commit
         for file_path in set(index.keys()) | set(last_index_files.keys()):
             index_hash = index.get(file_path)
             last_index_hash = last_index_files.get(file_path)
@@ -615,7 +583,6 @@ class Repository:
             for stage_status, file_path in sorted(staged_files):
                 print(f"   {stage_status}: {file_path}")
 
-        # what files have modified but not staged
         for file_path in working_files:
             if file_path in index:
                 if working_files[file_path] != index[file_path]:
@@ -626,7 +593,6 @@ class Repository:
             for file_path in sorted(unstaged_files):
                 print(f"   modified: {file_path}")
 
-        # what files are untracked
         for file_path in working_files:
             if file_path not in index and file_path not in last_index_files:
                 untracked_files.append(file_path)
@@ -636,7 +602,6 @@ class Repository:
             for file_path in sorted(untracked_files):
                 print(f"   {file_path}")
 
-        # what files have been deleted
         for file_path in index:
             if file_path not in working_files:
                 deleted_files.append(file_path)
@@ -659,16 +624,13 @@ def main():
     parser = argparse.ArgumentParser(description="PyGit - A simple git clone!")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
-    # init command
     init_parser = subparsers.add_parser("init", help="Initialize a new repository")
 
-    # add command
     add_parser = subparsers.add_parser(
         "add", help="Add files and directories to the staging area"
     )
     add_parser.add_argument("paths", nargs="+", help="Files and directories to add")
 
-    # commit command
     commit_parser = subparsers.add_parser("commit", help="Create a new commit")
     commit_parser.add_argument(
         "-m",
@@ -681,7 +643,6 @@ def main():
         help="Author name and email",
     )
 
-    # checkout command
     checkout_parser = subparsers.add_parser("checkout", help="Move/Create a new branch")
     checkout_parser.add_argument("branch", help="Branch to switch to")
     checkout_parser.add_argument(
@@ -691,7 +652,6 @@ def main():
         help="Create and switch to a new branch",
     )
 
-    # branch command
     branch_parser = subparsers.add_parser("branch", help="List or manage branches")
     branch_parser.add_argument("name", nargs="?")
     branch_parser.add_argument(
@@ -701,7 +661,6 @@ def main():
         help="Delete the branch",
     )
 
-    # log command
     log_parser = subparsers.add_parser("log", help="Show commit history")
     log_parser.add_argument(
         "-n",
@@ -711,7 +670,6 @@ def main():
         help="Limit commits shown",
     )
 
-    # status command
     status_parser = subparsers.add_parser("status", help="Show repository status")
 
     args = parser.parse_args()
